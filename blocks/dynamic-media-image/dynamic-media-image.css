@@ -15,6 +15,18 @@
     text-align:center;
 }
 
+/* Full-width, responsive image */
+.dynamic-media-image picture {
+    display: block;
+    width: 100%;
+}
+
+.dynamic-media-image picture img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
 /* Snapshot play icon overlay — high specificity to override default anchor styles */
 .dynamic-media-image a.dm-info-icon,
 .dm-openapi a.dm-info-icon {

@@ -886,8 +886,25 @@ export function getMetadataUrl(url) {
 				}
 		  }
 	  
-		  // Fallback 
-		  const fallbackUrl = `${originalUrl}${baseParams}`;
+		  // Full-width, responsive sizes (desktop 2000, tablet 1200, mobile 750).
+		  // A width set by the author in Advance Parameters wins.
+		  const hasAuthorWidth = /(^|&)width=/i.test(advanceModifierParams.replace(/^&/, ''));
+		  const widthParam = (width) => (hasAuthorWidth ? '' : `&width=${width}`);
+		  if (!pic.children.length) {
+			[
+			  { media: '(min-width: 1200px)', width: 2000 },
+			  { media: '(min-width: 600px)', width: 1200 },
+			].forEach(({ media, width }) => {
+			  const source = document.createElement('source');
+			  source.type = 'image/webp';
+			  source.srcset = `${originalUrl}${baseParams}${widthParam(width)}`;
+			  source.media = media;
+			  pic.appendChild(source);
+			});
+		  }
+
+		  // Fallback
+		  const fallbackUrl = `${originalUrl}${baseParams}${widthParam(750)}`;
 		  const img = document.createElement('img');
 		  img.loading = 'lazy';
 		  img.src = fallbackUrl;
@@ -912,7 +929,7 @@ export function getMetadataUrl(url) {
 				const snapshotUrl = `https://snapshot.scene7.com/?state=${encodeURIComponent(snapshotState)}`;
 		
 				dmOpenApiDiv.style.position = 'relative';
-				dmOpenApiDiv.style.display = 'inline-block';
+				dmOpenApiDiv.style.display = 'block';
 		
 				const infoLink = document.createElement('a');
 				infoLink.href = snapshotUrl;
