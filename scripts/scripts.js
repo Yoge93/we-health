@@ -637,6 +637,36 @@ async function loadLazy(doc) {
   
 }
 
+/**
+ * Draws the "Border with Color" preset around a Dynamic Media image: the extend values
+ * (left,top,right,bottom; pixels, or percent of the image with a "p" suffix, as in Dynamic
+ * Media) become padding filled with the border color.
+ * @param {HTMLImageElement} image
+ * @param {{ extend: string, color: string }} border
+ */
+export function applyDMBorder(image, { extend, color }) {
+  const sides = String(extend).split(',').map((v) => v.trim());
+  if (sides.length !== 4) return;
+  const hex = String(color || '').replace(/^#/, '').trim();
+  image.classList.add('dm-border');
+  image.style.backgroundColor = /^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(hex) ? `#${hex}` : '#fff';
+  const pad = () => {
+    const [left, top, right, bottom] = sides.map((v, i) => {
+      const num = parseFloat(v) || 0;
+      if (!/p$/i.test(v)) return num;
+      const base = i % 2 === 0 ? image.naturalWidth : image.naturalHeight;
+      return Math.round((num / 100) * base);
+    });
+    image.style.padding = `${top}px ${right}px ${bottom}px ${left}px`;
+  };
+  if (sides.some((v) => /p$/i.test(v))) {
+    if (image.complete && image.naturalWidth) pad();
+    else image.addEventListener('load', pad, { once: true });
+  } else {
+    pad();
+  }
+}
+
 function isDMOpenAPIUrl(src) {
   return /^(https?:\/\/(.*)\/adobe\/assets\/urn:aaid:aem:(.*))/gm.test(src);
 }
@@ -753,6 +783,9 @@ export function getMetadataUrl(url) {
 		  }
 		  
 	
+		   // Border preset, drawn in the browser (see applyDMBorder)
+		   let browserBorder = null;
+
 		   // Build advanced modifier parameters for Dynamic Media URL
 		   const buildAdvanceModifierParams = () => {
 			const params = [];
@@ -777,13 +810,12 @@ export function getMetadataUrl(url) {
 			  const presetLower = preset.toLowerCase();
 			  
 			  if (presetLower === 'border') {
-				// Border preset can include extend and background-color
-				if (extend && backgroundcolor) {
-				  const bgColor = backgroundcolor.replace('#', '');
-				  params.push(`extend=${encodeURIComponent(extend)}`);
-				  params.push(`background-color=rgb,${encodeURIComponent(bgColor)}`);
-				} else if (extend) {
-				  params.push(`extend=${encodeURIComponent(extend)}`);
+				// Border preset: extend (left,top,right,bottom) + background color.
+				// The Dynamic Media extend modifier is Limited Availability and ignored on
+				// environments where Adobe has not enabled it, so the border is drawn in the
+				// browser instead (same look; not sent to Dynamic Media, to avoid a double border).
+				if (extend) {
+				  browserBorder = { extend, color: backgroundcolor };
 				}
 			  }
 			  else if (presetLower === 'grayscale') {
@@ -902,6 +934,8 @@ export function getMetadataUrl(url) {
 		  if (preset && preset.toLowerCase() === 'grayscale') {
 			dmOpenApiDiv.classList.add('dm-grayscale');
 		  }
+
+		  if (browserBorder) applyDMBorder(img, browserBorder);
 
 			if (showInfoIcon === true || showInfoIcon === 'true') {
 				const urnPattern = /(\/adobe\/assets\/urn:[^\/]+)/i;
