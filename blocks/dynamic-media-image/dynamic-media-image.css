@@ -15,15 +15,9 @@
     text-align:center;
 }
 
-/* Full-width, responsive image */
-.dynamic-media-image picture {
-    display: block;
-    width: 100%;
-}
-
+/* Show the image at its own size; only shrink it when the screen is narrower (never enlarge) */
 .dynamic-media-image picture img {
-    display: block;
-    width: 100%;
+    max-width: 100%;
     height: auto;
 }
 

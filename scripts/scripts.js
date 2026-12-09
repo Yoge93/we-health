@@ -929,7 +929,7 @@ export function getMetadataUrl(url) {
 				const snapshotUrl = `https://snapshot.scene7.com/?state=${encodeURIComponent(snapshotState)}`;
 		
 				dmOpenApiDiv.style.position = 'relative';
-				dmOpenApiDiv.style.display = 'block';
+				dmOpenApiDiv.style.display = 'inline-block';
 		
 				const infoLink = document.createElement('a');
 				infoLink.href = snapshotUrl;
