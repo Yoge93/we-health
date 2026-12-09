@@ -914,6 +914,12 @@ export function getMetadataUrl(url) {
 		  pic.appendChild(img);
 		  dmOpenApiDiv.appendChild(pic);
 
+		  // Grayscale preset: saturation=-100 is a Limited Availability Dynamic Media modifier
+		  // that environments ignore until Adobe enables it, so also desaturate in the browser.
+		  if (preset && preset.toLowerCase() === 'grayscale') {
+			dmOpenApiDiv.classList.add('dm-grayscale');
+		  }
+
 			if (showInfoIcon === true || showInfoIcon === 'true') {
 				const urnPattern = /(\/adobe\/assets\/urn:[^\/]+)/i;
 				const urnMatch = href.match(urnPattern);

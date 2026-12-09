@@ -21,6 +21,11 @@
     height: auto;
 }
 
+/* Grayscale preset (until the Dynamic Media saturation modifier is enabled) */
+.dynamic-media-image.dm-grayscale picture img {
+    filter: grayscale(100%);
+}
+
 /* Snapshot play icon overlay — high specificity to override default anchor styles */
 .dynamic-media-image a.dm-info-icon,
 .dm-openapi a.dm-info-icon {
