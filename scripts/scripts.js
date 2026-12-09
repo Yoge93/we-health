@@ -886,26 +886,9 @@ export function getMetadataUrl(url) {
 				}
 		  }
 	  
-		  // Maximum size requested per screen (desktop 2000, tablet 1200, mobile 750);
-		  // Dynamic Media never enlarges, so smaller originals keep their own size.
-		  // A width set by the author in Advance Parameters wins.
-		  const hasAuthorWidth = /(^|&)width=/i.test(advanceModifierParams.replace(/^&/, ''));
-		  const widthParam = (width) => (hasAuthorWidth ? '' : `&width=${width}`);
-		  if (!pic.children.length) {
-			[
-			  { media: '(min-width: 1200px)', width: 2000 },
-			  { media: '(min-width: 600px)', width: 1200 },
-			].forEach(({ media, width }) => {
-			  const source = document.createElement('source');
-			  source.type = 'image/webp';
-			  source.srcset = `${originalUrl}${baseParams}${widthParam(width)}`;
-			  source.media = media;
-			  pic.appendChild(source);
-			});
-		  }
-
-		  // Fallback
-		  const fallbackUrl = `${originalUrl}${baseParams}${widthParam(750)}`;
+		  // Size: a width set in Advance Parameters (e.g. width=300) is used as is;
+		  // without one, Dynamic Media returns the image at its original width.
+		  const fallbackUrl = `${originalUrl}${baseParams}`;
 		  const img = document.createElement('img');
 		  img.loading = 'lazy';
 		  img.src = fallbackUrl;
