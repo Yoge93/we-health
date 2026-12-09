@@ -924,7 +924,10 @@ export function getMetadataUrl(url) {
 		  const img = document.createElement('img');
 		  img.loading = 'lazy';
 		  img.src = fallbackUrl;
-		  //img.alt = href !== a.title ? a.title || '' : '';
+		  // Alt text: authored as the link title (DA panel "Alt Text" / UE "Image Title").
+		  // Never use the image URL itself as alt text.
+		  const altText = (a.title || '').trim();
+		  img.alt = altText && altText !== href && altText !== a.href ? altText : '';
 	  
 		  pic.appendChild(img);
 		  dmOpenApiDiv.appendChild(pic);
