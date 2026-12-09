@@ -886,7 +886,8 @@ export function getMetadataUrl(url) {
 				}
 		  }
 	  
-		  // Full-width, responsive sizes (desktop 2000, tablet 1200, mobile 750).
+		  // Maximum size requested per screen (desktop 2000, tablet 1200, mobile 750);
+		  // Dynamic Media never enlarges, so smaller originals keep their own size.
 		  // A width set by the author in Advance Parameters wins.
 		  const hasAuthorWidth = /(^|&)width=/i.test(advanceModifierParams.replace(/^&/, ''));
 		  const widthParam = (width) => (hasAuthorWidth ? '' : `&width=${width}`);
