@@ -1,46 +1,66 @@
+/*
+ * Dynamic Media video, taken from the RefDemoEDS UE block.
+ *
+ * Without smart crop the player keeps the video's own aspect ratio (vjs-fluid).
+ *
+ * With smart crop (.smartcrop, set by the block when "Enable Smart Crop" is on),
+ * the DM SmartCropManager compares the block's size with the crop ratios authored
+ * on the asset and shows the closest crop. So the block gets an aspect ratio per
+ * breakpoint, equal to the crops Dynamic Media generates (Widescreen 16:9,
+ * Standard 4:3, Square 1:1, VerticalFeed 4:5, Vertical 9:16), and the player
+ * fills the block. Never give the <video> a width, height or object-fit.
+ */
+
 .dynamic-media-video {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-}
-
-.dynamic-media-video video {
-  max-width: 100%;
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-/* DM Player iframe wrapper - 16:9 responsive container */
-.dynamic-media-video .dm-video-player-wrapper {
   position: relative;
   width: 100%;
-  padding-bottom: 56.25%; /* 16:9 aspect ratio */
-  height: 0;
-  overflow: hidden;
-}
-
-.dynamic-media-video .dm-video-player-wrapper iframe {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-}
-
-.dynamic-media-video[data-video-loaded='false'] {
-  aspect-ratio: 16 / 9;
-  background-color: #f0f0f0;
-}
-
-.dynamic-media-video[data-video-loaded='error'] {
-  aspect-ratio: 16 / 9;
-  background-color: #f8d7da;
+  z-index: 1;
 }
 
 .dynamic-media-video-wrapper {
-  text-align: center;
   width: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+.dynamic-media-video.smartcrop {
+  overflow: hidden;
+  aspect-ratio: 9 / 16; /* Vertical, narrow phones */
+}
+
+/* VerticalFeed 4:5, phones */
+@media (width >= 480px) {
+  .dynamic-media-video.smartcrop {
+    aspect-ratio: 4 / 5;
+  }
+}
+
+/* Square 1:1, small tablets and large phones */
+@media (width >= 600px) {
+  .dynamic-media-video.smartcrop {
+    aspect-ratio: 1 / 1;
+  }
+}
+
+/* Standard 4:3, landscape tablets */
+@media (width >= 900px) {
+  .dynamic-media-video.smartcrop {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+/* Widescreen 16:9, full frame */
+@media (width >= 1200px) {
+  .dynamic-media-video.smartcrop {
+    aspect-ratio: 16 / 9;
+  }
+}
+
+.dynamic-media-video.smartcrop .video-js {
+  width: 100%;
+  height: 100%;
+}
+
+.dynamic-media-video.smartcrop .video-js.vjs-fluid {
+  padding-top: 0;
 }
