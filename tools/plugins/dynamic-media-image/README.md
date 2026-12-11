@@ -11,17 +11,24 @@ DA counterpart of the Universal Editor block `dynamic-media-image`.
 | `decorateDMImages()` in `scripts/scripts.js` | Unchanged. Turns the block's Dynamic Media link into a `<picture>` with preset, rotate, flip, crop and smart crop |
 | Configurable Asset Picker config (`tools/asset-selector/image.config.json`) | Same schema in `dynamic-media-image.config.json` (`repoNames`, `aemTierType`, `filterSchema`), pointed at p35437 |
 
-## Block rows (same as the UE block output)
+## Block rows (key-value block, as UE renders it)
 
-1. Image: `<a href="…" title="alt text">` (UE `image` + `imageTitle`)
-2. Enable Smart Crop (`true` / `false`)
-3. Preset
-4. Extend (Border Settings)
-5. Border Color (Border Settings)
-6. Rotate
-7. Flip
-8. Crop
-9. Custom class (also added to the block as classes)
+The block is a key-value block (`"key-value": true` in `component-definition.json`), so the `xwalk/max-cells` lint rule passes. Each row is `name | value`, in model order:
+
+| name | value |
+|---|---|
+| `image` | `<a href="…" title="alt text">` (UE `image` + `imageTitle`) |
+| `enableSmartCrop` | `true` / `false` |
+| `preset` | `border`, `grayscale` or empty |
+| `extend` | Border Settings, e.g. `20,20,20,20` |
+| `borderbgcolor` | Border Settings, e.g. `0A6EB4` |
+| `rotate` | e.g. `90` |
+| `flip` | `v`, `h`, `hv` |
+| `crop` | e.g. `10p,10p,50p,50p` |
+| `advance_parameters` | e.g. `width=300` |
+| `showInfoIcon` | DM Playground, `true` / `false` |
+
+`normalizeDMImageRows()` in `scripts/scripts.js` turns these rows into the one-value-per-row layout `decorateDMImages()` reads. Pages authored before, with one value per row, still work.
 
 ## Asset picker
 

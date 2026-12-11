@@ -127,12 +127,29 @@ export function findSelectedBlock(html, blockIndex, parse) {
   return listBlocks(main)[blockIndex] || null;
 }
 
+/** Same key normalisation as toClassName() in aem.js, used by the block to read rows. */
+export function toKey(name = '') {
+  return name.trim().toLowerCase().replace(/[^0-9a-z]/g, '-').replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/** Key-value block: every row is "name | value". */
+export function isKeyValue(block) {
+  const rows = [...block.children];
+  return rows.length > 0 && rows.every((row) => row.children.length === 2);
+}
+
 export function readBlock(block, model) {
   const values = defaultValues(model);
   const fields = getRowFields(model);
   const rows = [...block.children];
+  const keyValue = isKeyValue(block);
   fields.forEach((field, i) => {
-    const cell = rows[i]?.firstElementChild || rows[i];
+    // key-value rows are found by name; pages authored before have one value per row
+    const cell = keyValue
+      ? rows.find((row) => toKey(row.firstElementChild.textContent) === toKey(field.name))
+        ?.lastElementChild
+      : rows[i]?.firstElementChild || rows[i];
     if (!cell) return;
     if (field.name === ASSET_FIELD) {
       const link = cell.querySelector('a[href]');
@@ -163,20 +180,24 @@ export function toClassList(value = '') {
   return value.split(/\s+/).map((c) => c.toLowerCase().replace(/[^a-z0-9-_]/g, '')).filter(Boolean);
 }
 
-/** Builds the block in the row order of the UE block (video row first, then one row per field). */
+/**
+ * Builds the block as a key-value block ("key-value": true in the UE component definition):
+ * one "name | value" row per field, in model order, video first.
+ */
 export function buildBlockHtml(values, model) {
   const fields = getRowFields(model);
+  const row = (name, html) => `<div><div>${escapeHtml(name)}</div><div>${html}</div></div>`;
   const rows = fields.map((field) => {
     if (field.name === ASSET_FIELD) {
       const href = values[ASSET_FIELD];
-      if (!href) return '<div><div></div></div>';
+      if (!href) return row(field.name, '');
       const title = values[TITLE_FIELD] ? ` title="${escapeHtml(values[TITLE_FIELD])}"` : '';
       // A plain link, as UE renders it; the block turns it into the Dynamic Media player.
-      return `<div><div><a href="${escapeHtml(href)}"${title}>${escapeHtml(href)}</a></div></div>`;
+      return row(field.name, `<a href="${escapeHtml(href)}"${title}>${escapeHtml(href)}</a>`);
     }
     const value = values[field.name];
     const text = field.component === 'boolean' ? String(value === true) : (value ?? '');
-    return `<div><div>${escapeHtml(text)}</div></div>`;
+    return row(field.name, escapeHtml(text));
   });
   const classes = [BLOCK_NAME, ...toClassList(values['custom-class'])];
   return `<div class="${classes.join(' ')}">${rows.join('')}</div>`;

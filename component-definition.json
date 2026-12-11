@@ -1731,7 +1731,8 @@
                 "resourceType": "core/franklin/components/block/v1/block",
                 "template": {
                   "name": "Dynamic Media Image",
-                  "model": "dynamic-media-image"
+                  "model": "dynamic-media-image",
+                  "key-value": true
                 }
               }
             }
@@ -1746,7 +1747,8 @@
                 "resourceType": "core/franklin/components/block/v1/block",
                 "template": {
                   "name": "Dynamic Media Video",
-                  "model": "dynamic-media-video"
+                  "model": "dynamic-media-video",
+                  "key-value": true
                 }
               }
             }

@@ -2,8 +2,7 @@
 .dynamic-media {
     display: grid;
     grid-template-areas: "teaser";
-    align-items: end;
-    justify-items: center;
+    place-items: end center;
 }
 
 .dynamic-media > div {
@@ -41,9 +40,9 @@
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.55);
-    border: 2px solid rgba(255, 255, 255, 0.8);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    background: rgb(0 0 0 / 55%);
+    border: 2px solid rgb(255 255 255 / 80%);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
     transition: background 0.2s, border-color 0.2s;
     text-decoration: none;
     color: transparent;
@@ -58,7 +57,7 @@
 
 .dynamic-media-image a.dm-info-icon:hover,
 .dm-openapi a.dm-info-icon:hover {
-    background: rgba(0, 0, 0, 0.75);
+    background: rgb(0 0 0 / 75%);
     border-color: #fff;
     text-decoration: none;
     color: transparent;
@@ -88,7 +87,7 @@
     position: absolute;
     top: 54px;
     right: 0;
-    background: rgba(0, 0, 0, 0.8);
+    background: rgb(0 0 0 / 80%);
     color: #fff;
     font-size: 12px;
     line-height: 1.3;

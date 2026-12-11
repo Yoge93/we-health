@@ -110,12 +110,29 @@ export function findSelectedBlock(html, blockIndex, parse) {
   return listBlocks(main)[blockIndex] || null;
 }
 
+/** Same key normalisation as toClassName() in aem.js, used by the block to read rows. */
+export function toKey(name = '') {
+  return name.trim().toLowerCase().replace(/[^0-9a-z]/g, '-').replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/** Key-value block: every row is "name | value". */
+export function isKeyValue(block) {
+  const rows = [...block.children];
+  return rows.length > 0 && rows.every((row) => row.children.length === 2);
+}
+
 export function readBlock(block, model) {
   const values = defaultValues(model);
   const fields = getRowFields(model);
   const rows = [...block.children];
+  const keyValue = isKeyValue(block);
   fields.forEach((field, i) => {
-    const cell = rows[i]?.firstElementChild || rows[i];
+    // key-value rows are found by name; pages authored before have one value per row
+    const cell = keyValue
+      ? rows.find((row) => toKey(row.firstElementChild.textContent) === toKey(field.name))
+        ?.lastElementChild
+      : rows[i]?.firstElementChild || rows[i];
     if (!cell) return;
     if (field.name === 'image') {
       const link = cell.querySelector('a[href]');
@@ -147,21 +164,25 @@ export function toClassList(value = '') {
   return value.split(/\s+/).map((c) => c.toLowerCase().replace(/[^a-z0-9-_]/g, '')).filter(Boolean);
 }
 
-/** Builds the block in the row order of the UE block (image row first, then one row per field). */
+/**
+ * Builds the block as a key-value block ("key-value": true in the UE component definition):
+ * one "name | value" row per field, in model order, image first.
+ */
 export function buildBlockHtml(values, model) {
   const fields = getRowFields(model);
+  const row = (name, html) => `<div><div>${escapeHtml(name)}</div><div>${html}</div></div>`;
   const rows = fields.map((field) => {
     if (field.name === 'image') {
       const href = values.image;
-      if (!href) return '<div><div></div></div>';
+      if (!href) return row(field.name, '');
       const title = values.imageTitle ? ` title="${escapeHtml(values.imageTitle)}"` : '';
       // a[data-edit-as] shows as an image while editing and is published as a link,
       // which is what decorateDMImages() turns into a Dynamic Media <picture>.
-      return `<div><div><a href="${escapeHtml(href)}"${title} data-edit-as="image">${escapeHtml(href)}</a></div></div>`;
+      return row(field.name, `<a href="${escapeHtml(href)}"${title} data-edit-as="image">${escapeHtml(href)}</a>`);
     }
     const value = values[field.name];
     const text = field.component === 'boolean' ? String(value === true) : (value ?? '');
-    return `<div><div>${escapeHtml(text)}</div></div>`;
+    return row(field.name, escapeHtml(text));
   });
   const classes = [BLOCK_NAME, ...toClassList(values['custom-class'])];
   return `<div class="${classes.join(' ')}">${rows.join('')}</div>`;

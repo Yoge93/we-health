@@ -671,6 +671,37 @@ function isDMOpenAPIUrl(src) {
   return /^(https?:\/\/(.*)\/adobe\/assets\/urn:aaid:aem:(.*))/gm.test(src);
 }
 
+/** Dynamic Media Image settings, in the row order decorateDMImages() reads after the image. */
+const DM_IMAGE_ROWS = ['enablesmartcrop', 'preset', 'extend', 'borderbgcolor', 'rotate', 'flip',
+  'crop', 'advance-parameters', 'showinfoicon'];
+
+/**
+ * Dynamic Media Image blocks are key-value blocks (name | value rows). decorateDMImages()
+ * reads one value per row in model order, so each key-value block is rewritten to that
+ * layout first: the image row, then the settings in DM_IMAGE_ROWS order. Blocks already
+ * in the one-value-per-row layout (pages authored before) are left as they are.
+ * @param {Element} main the container with the blocks
+ */
+export function normalizeDMImageRows(main) {
+  main.querySelectorAll('.dynamic-media-image').forEach((block) => {
+    const rows = [...block.children];
+    if (!rows.length || !rows.every((row) => row.children.length === 2)) return;
+    const values = {};
+    rows.forEach((row) => {
+      const [key, value] = row.children;
+      values[toClassName(key.textContent.trim())] = value;
+    });
+    const toRow = (cell) => {
+      const row = document.createElement('div');
+      const div = document.createElement('div');
+      if (cell) div.append(...cell.childNodes);
+      row.append(div);
+      return row;
+    };
+    block.replaceChildren(toRow(values.image), ...DM_IMAGE_ROWS.map((key) => toRow(values[key])));
+  });
+}
+
 export function getMetadataUrl(url) {
   try {
     // Pattern to match: /adobe/assets/urn:aaid:aem:[uuid]
@@ -701,6 +732,7 @@ export function getMetadataUrl(url) {
    * @param {HTMLElement} main - The main container element that includes the links to be processed.
    */
   export async function decorateDMImages(main) {
+  normalizeDMImageRows(main);
 	
 		const links = Array.from(main.querySelectorAll('a[href]'));
 	

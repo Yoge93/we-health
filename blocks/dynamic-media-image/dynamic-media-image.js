@@ -1,16 +1,7 @@
 /**
- * @param {HTMLElement} block
+ * Dynamic Media (Image) block.
+ *
+ * The image is rendered by decorateDMImages() in scripts/scripts.js, which runs for the
+ * whole page (and in Universal Editor through editor-support.js), so nothing is done here.
  */
-export default function decorate(block) {
-  //console.log("dynamic-media-image :"+block);
-/*
-  const links = block.querySelectorAll('a[href]');
-  // If no links exist, hide everything else within the block
-  if (links.length === 0) {
-    // Hide all children of the block
-    Array.from(block.children).forEach((child) => {
-      child.style.display = 'none';
-    });
-  }
-  */
-}
+export default function decorate() {}

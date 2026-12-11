@@ -1,13 +1,12 @@
 /*
  * Dynamic Media (Video) block, taken from the RefDemoEDS UE block.
  *
- * Rows (UE collapses videoTitle into the link title):
- *   0 video link (title = Video Title / Alt Text)
- *   1 Enable Smart Crop
- *   2 Autoplay
- *   3 Loop
- *   4 Muted
- *   5 Custom class (also on the block's class list)
+ * Key-value block ("key-value": true): one "name | value" row per field, e.g.
+ *   video           | <a href="…/adobe/assets/urn:…" title="Video Title">…</a>
+ *   enableSmartCrop | true
+ *   autoplay / loop / muted | true or false
+ *   custom-class    | space-separated classes (also on the block's class list)
+ * Pages authored before use one value per row in that order; both layouts are read.
  *
  * Changes from the UE block, so it works in DA as well:
  * - cell text is read from the cell itself; DA writes single-line cells without a <p>
@@ -17,7 +16,31 @@
  * - Video Title is used as the player's accessible name
  */
 
+import { toClassName } from '../../scripts/aem.js';
+
 const VIEWER_PATH = '/adobe/assets/urn:aaid:aem:dmviewers-html5/as/DMVideoViewer.js';
+/** Field names in row order, for pages authored before the key-value layout. */
+const ROW_ORDER = ['video', 'enablesmartcrop', 'autoplay', 'loop', 'muted', 'custom-class'];
+
+/**
+ * Reads the block's cells by field name, from key-value rows or from the earlier
+ * one-value-per-row layout.
+ * @param {Element[]} rows the block's rows
+ * @returns {Object<string, Element>} value cells by toClassName(field name)
+ */
+function readCells(rows) {
+  const cells = {};
+  const keyValue = rows.length && rows.every((row) => row.children.length === 2);
+  rows.forEach((row, i) => {
+    if (keyValue) {
+      const [key, value] = row.children;
+      cells[toClassName(key.textContent.trim())] = value;
+    } else if (ROW_ORDER[i]) {
+      cells[ROW_ORDER[i]] = row.firstElementChild || row;
+    }
+  });
+  return cells;
+}
 let dmViewerPromise;
 
 /**
@@ -50,7 +73,8 @@ export default async function decorate(block) {
   const children = Array.from(block.children);
   const hideRows = () => children.forEach((child) => { child.style.display = 'none'; });
 
-  const link = block.querySelector('a[href]');
+  const cells = readCells(children);
+  const link = cells.video?.querySelector('a[href]') || block.querySelector('a[href]');
   if (!link) {
     hideRows();
     return;
@@ -67,18 +91,20 @@ export default async function decorate(block) {
   const { origin } = new URL(link.href);
   const assetIdPath = match[1];
 
-  const getText = (index) => children[index]?.textContent?.trim() || '';
-  const isTrue = (index) => getText(index).toLowerCase() === 'true';
+  const getText = (name) => cells[name]?.textContent?.trim() || '';
+  const isTrue = (name) => getText(name).toLowerCase() === 'true';
 
-  const title = link.getAttribute('title')?.trim() || '';
-  const enableSmartCrop = isTrue(1);
-  const autoplay = isTrue(2);
-  const loop = isTrue(3);
-  const muted = isTrue(4) || autoplay;
+  const title = link.getAttribute('title')?.trim() || getText('videotitle');
+  const enableSmartCrop = isTrue('enablesmartcrop');
+  const autoplay = isTrue('autoplay');
+  const loop = isTrue('loop');
+  const muted = isTrue('muted') || autoplay;
 
   hideRows();
 
   block.id = `dm-video-${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
+  getText('custom-class').split(/\s+/).map((c) => toClassName(c)).filter(Boolean)
+    .forEach((c) => block.classList.add(c));
   if (enableSmartCrop) block.classList.add('smartcrop');
   if (title) {
     block.setAttribute('role', 'region');

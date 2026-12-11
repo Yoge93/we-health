@@ -11,14 +11,20 @@ DA counterpart of the Universal Editor block `dynamic-media-video`. Built as a c
 | DM video viewer (`DMVideoViewer.js` from the delivery host) | The same player UE uses. The block loads it only on pages that have the block |
 | Configurable Asset Picker config | Same schema in `dynamic-media-video.config.json` (`repoNames`, `aemTierType`), pointed at p35437 |
 
-## Block rows (same as the UE block output)
+## Block rows (key-value block, as UE renders it)
 
-1. Video: `<a href="https://delivery-…/adobe/assets/urn:aaid:aem:…/original/as/<name>" title="Video Title">` (UE `video` + `videoTitle`)
-2. Enable Smart Crop (`true` / `false`)
-3. Autoplay
-4. Loop
-5. Muted
-6. Custom class (also added to the block as classes)
+The block is a key-value block (`"key-value": true` in `component-definition.json`), so the `xwalk/max-cells` lint rule passes. Each row is `name | value`, in model order:
+
+| name | value |
+|---|---|
+| `video` | `<a href="https://delivery-…/adobe/assets/urn:aaid:aem:…/original/as/<name>" title="Video Title">` (UE `video` + `videoTitle`) |
+| `enableSmartCrop` | `true` / `false` |
+| `autoplay` | `true` / `false` |
+| `loop` | `true` / `false` |
+| `muted` | `true` / `false` |
+| `custom-class` | space-separated classes (also added to the block as classes) |
+
+The block finds each value by name. Pages authored before, with one value per row in this order, still work.
 
 The block reads the asset id from the link and plays `…/manifest.m3u8` (HLS) and `…/manifest.mpd` (DASH), with the poster `…/as/thumbnail.jpeg`.
 
