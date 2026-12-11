@@ -48,6 +48,6 @@ The panel only edits when the cursor is inside a `dynamic-media-image` block. An
 | title | path | experience |
 |---|---|---|
 | Blocks | `/docs/library/blocks.json` | |
-| Dynamic Media Image | `/tools/plugins/dynamic-media-image/dynamic-media-image.html` | `fullsize-dialog` |
+| Dynamic Media Image | `/tools/plugins/dynamic-media-image/dynamic-media-image.html` | `inline` |
 
-In New Authoring it opens from **Panels → Extensions → Dynamic Media Image**.
+In New Authoring it opens in the right-side panel from **Panels → Extensions → Dynamic Media Image**. `inline` (or an empty value) opens it in that panel; `fullsize-dialog` opens it in a large dialog over the editor.
