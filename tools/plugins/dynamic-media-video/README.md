@@ -45,6 +45,6 @@ The panel only edits when the cursor is inside a `dynamic-media-video` block, an
 
 | title | path | experience |
 |---|---|---|
-| Dynamic Media Video | `/tools/plugins/dynamic-media-video/dynamic-media-video.html` | `fullsize-dialog` |
+| Dynamic Media Video | `/tools/plugins/dynamic-media-video/dynamic-media-video.html` | `inline` |
 
-In New Authoring it opens from **Panels → Extensions → Dynamic Media Video**.
+In New Authoring it opens in the right-side panel from **Panels → Extensions → Dynamic Media Video**. `inline` (or an empty value) opens it in that panel; `fullsize-dialog` opens it in a large dialog over the editor.
