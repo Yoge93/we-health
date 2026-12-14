@@ -106,9 +106,10 @@ function renderImage(block, url, alt) {
   img.className = 'dm-template-image';
   img.alt = alt || '';
   img.onerror = () => {
-    img.onerror = null;
     // eslint-disable-next-line no-console
     console.warn('Dynamic Media template image could not be loaded:', url);
+    // try the fallback once; if that fails too, show nothing rather than a broken image
+    img.onerror = () => img.remove();
     img.src = FALLBACK_IMAGE;
     img.alt = 'Fallback image - template image not correctly authored';
   };
