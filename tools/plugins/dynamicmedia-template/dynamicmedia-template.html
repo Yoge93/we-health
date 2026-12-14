@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dynamic Media Template</title>
+  <link rel="stylesheet" href="./dynamicmedia-template.css">
+  <script src="./dynamicmedia-template.js" type="module"></script>
+</head>
+<body>
+  <main class="dmi">
+    <header class="dmi-header">
+      <h1 class="dmi-title" id="dmi-title">Dynamic Media Template</h1>
+      <p class="dmi-status" id="dmi-status" role="status" aria-live="polite"></p>
+    </header>
+    <section class="dmi-notice" id="dmi-notice" hidden></section>
+    <form class="dmi-form" id="dmi-form" hidden></form>
+    <section class="dmi-preview" id="dmi-preview" hidden aria-labelledby="dmi-preview-title">
+      <h2 class="dmi-label" id="dmi-preview-title">Preview</h2>
+      <div class="dmi-preview-image" id="dmi-preview-image"></div>
+      <p class="dmi-asset-url" id="dmi-preview-url"></p>
+      <button type="button" class="dmi-btn" id="dmi-preview-copy">Copy URL</button>
+    </section>
+  </main>
+</body>
+</html>
