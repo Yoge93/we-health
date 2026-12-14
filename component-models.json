@@ -5135,6 +5135,10 @@
           {
             "name": "Inline",
             "value": "inline"
+          },
+          {
+            "name": "Structured Content (DA)",
+            "value": "sc"
           }
         ]
       },
@@ -5187,6 +5191,29 @@
         "validation": {
           "rootPath": "/content/dam"
         }
+      },
+      {
+        "condition": {
+          "===": [
+            {
+              "var": "config_source"
+            },
+            "sc"
+          ]
+        },
+        "component": "text",
+        "name": "sc_path",
+        "label": "Structured content path",
+        "valueType": "string",
+        "description": "Path of a DA structured content document with the template URL and variables, e.g. /dm-templates/summer-offer"
+      },
+      {
+        "component": "text",
+        "name": "alt",
+        "label": "Alt text",
+        "value": "",
+        "valueType": "string",
+        "description": "Describes the image for screen readers. Leave empty to use the alt text of the content fragment or structured content, or for a decorative image."
       },
       {
         "component": "text",

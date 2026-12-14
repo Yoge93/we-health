@@ -1,3 +1,9 @@
-.dynamicmedia-template-wrapper{
-    text-align : center;
+.dynamicmedia-template-wrapper {
+  text-align: center;
+}
+
+.dynamicmedia-template .dm-template-image {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
 }

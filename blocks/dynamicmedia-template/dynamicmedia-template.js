@@ -1,218 +1,237 @@
-import { getMetadata } from '../../scripts/aem.js';
-import { isAuthorEnvironment, moveInstrumentation } from '../../scripts/scripts.js';
+/*
+ * Dynamic Media Template block (classic Scene7 image templates).
+ *
+ * Builds `templateURL?$variable=value&…` and shows it as an image. The template URL and
+ * the variables come from one of three sources (config_source):
+ * - inline: on the block (dm_template_url + var_mapping)
+ * - cf:     an AEM Content Fragment (Universal Editor), read with the persisted GraphQL
+ *           query on author and the API gateway on publish
+ * - sc:     a DA structured content document (Document Authoring), read from the DA
+ *           structured content delivery service as JSON
+ *
+ * Key-value block ("key-value": true): one "name | value" row per field, e.g.
+ *   config_source   | inline
+ *   dm_template_url | https://s7…/is/image/Company/Template
+ *   var_mapping     | <p>$leftImage=Company/image</p><p>$title=Hello</p>
+ *   sc_path         | /dm-templates/summer-offer
+ *   alt             | Summer offer
+ *   custom-class    | space-separated classes (also added to the block)
+ * Pages authored before use one value per row in the original model order; both are read.
+ */
+
+import { getMetadata, toClassName } from '../../scripts/aem.js';
+import { isAuthorEnvironment } from '../../scripts/scripts.js';
 import { getHostname } from '../../scripts/utils.js';
 
+/** Field names in row order, for pages authored before the key-value layout. */
+const ROW_ORDER = ['config-source', 'dm-template-url', 'var-mapping', 'reference', 'custom-class'];
+const FALLBACK_IMAGE = 'https://smartimaging.scene7.com/is/image/DynamicMediaNA/WKND%20Template?wid=2000&hei=2000&qlt=100&fit=constrain';
+const CF_CONFIG = {
+  WRAPPER_SERVICE_URL: 'https://3635370-refdemoapigateway-stage.adobeioruntime.net/api/v1/web/ref-demo-api-gateway/fetch-cf',
+  GRAPHQL_QUERY: '/graphql/execute.json/ref-demo-eds/DynamicMediaTemplateByPath',
+};
+const SC_SERVICE = 'https://da-sc.adobeaem.workers.dev';
+/** DA org/site used when the page is not served from a main--site--org host (localhost). */
+const SC_DEFAULT_SITE = { org: 'yoge93', site: 'we-health' };
+
 /**
- * @param {HTMLElement} $block
+ * Reads the block's cells by field name, from key-value rows or from the earlier
+ * one-value-per-row layout.
+ * @param {Element[]} rows the block's rows
+ * @returns {Object<string, Element>} value cells by toClassName(field name)
  */
-export default async function decorate(block) {
-  console.log(block);
-
-  let inputs = block.querySelectorAll('.dynamicmedia-template > div');
-  
-  let configSrc = Array.from(block.children)[0]?.textContent?.trim(); //inline or cf
-
-  //fallback default to inline mode
-  if(configSrc === 'inline' || !configSrc){
-    // Get DM Url input
-    let templateURL = inputs[1]?.textContent?.trim();
-    let variablemapping = inputs[2]?.textContent?.trim();
-
-    if(!templateURL) {
-      console.error('Missing mandatory template URL', {
-        error: error.message,
-        stack: error.stack
-      });
-      block.innerHTML = '';
-      return;
+function readCells(rows) {
+  const cells = {};
+  const keyValue = rows.length && rows.every((row) => row.children.length === 2);
+  rows.forEach((row, i) => {
+    if (keyValue) {
+      const [key, value] = row.children;
+      cells[toClassName(key.textContent.trim())] = value;
+    } else if (ROW_ORDER[i]) {
+      cells[ROW_ORDER[i]] = row.firstElementChild || row;
     }
+  });
+  return cells;
+}
 
-    // Step 1: Convert to key-value object
-		//const paramPairs = variablemapping.match(/[^,]+=[^$]+(?:,?[^,$=][^,]*)*/g);
-		
-		// Split by comma first, then handle each parameter pair
-    const paramPairs = variablemapping.split(',');
-		const paramObject = {};
-		/*
-		paramPairs.forEach(pair => {
-			const indexOfEqual = pair.indexOf('=');
-			const key = pair.slice(0, indexOfEqual).trim();
-			let value = pair.slice(indexOfEqual + 1).trim();
-		
-			// 🧹 Remove trailing comma (if any)
-			if (value.endsWith(',')) {
-				value = value.slice(0, -1);
-			}
-		
-			paramObject[key] = value;
-		});
-		*/
+const cellText = (cell) => cell?.textContent?.trim() || '';
 
-		if (paramPairs) {
-      paramPairs.forEach(pair => {
-        const indexOfEqual = pair.indexOf('=');
-        if (indexOfEqual !== -1) {
-          const key = pair.slice(0, indexOfEqual).trim();
-          let value = pair.slice(indexOfEqual + 1).trim();
-          
-          // Remove trailing comma (if any)
-          if (value.endsWith(',')) {
-            value = value.slice(0, -1);
-          }
-          
-          // Only add if key is not empty
-          if (key) {
-            paramObject[key] = value;
-          }
-        }
-      });
-    }
-		
-		// Manually construct the query string (preserving `$` in keys)
-		const queryString = Object.entries(paramObject)
-		.map(([key, value]) => `${key}=${value}`)
-		.join('&');
-  
-    // Combine with template URL (already includes ? or not)
-    let finalUrl = templateURL.includes('?') 
-      ? `${templateURL}&${queryString}` 
-      : `${templateURL}?${queryString}`;
+/**
+ * "$name=value" strings → [name, value] pairs. Entries without "=" or a name are skipped.
+ * @param {string[]} entries
+ * @returns {string[][]}
+ */
+export function toPairs(entries = []) {
+  return entries.map((entry) => {
+    const text = String(entry).trim().replace(/,$/, '');
+    const index = text.indexOf('=');
+    if (index < 1) return null;
+    return [text.slice(0, index).trim(), text.slice(index + 1).trim()];
+  }).filter((pair) => pair && pair[0]);
+}
 
-    console.log("Final URL:", finalUrl);
+/**
+ * Variable mappings of an inline block. A multi-value cell has one <p> per mapping; a
+ * single-line cell is comma separated, where a piece without "=" belongs to the value
+ * before it (a value containing a comma).
+ * @param {Element} cell
+ * @returns {string[][]}
+ */
+export function readMappings(cell) {
+  if (!cell) return [];
+  const paragraphs = [...cell.querySelectorAll('p')].map((p) => p.textContent);
+  if (paragraphs.length > 1) return toPairs(paragraphs);
+  const entries = [];
+  cell.textContent.split(/,|\n/).forEach((piece) => {
+    if (/^\s*\$?[\w-]+\s*=/.test(piece) || !entries.length) entries.push(piece);
+    else entries[entries.length - 1] += `,${piece}`;
+  });
+  return toPairs(entries);
+}
 
-    if (finalUrl) {
-      const finalImg = document.createElement('img');
-      Object.assign(finalImg, {
-        className: 'dm-template-image',
-        src: finalUrl,
-        alt: 'dm-template-image',
-      });
-       // Add error handling for image load failure
-       finalImg.onerror = function() {
-        console.warn('Failed to load image:', finalUrl);
-        // Set fallback image
-        this.src = 'https://smartimaging.scene7.com/is/image/DynamicMediaNA/WKND%20Template?wid=2000&hei=2000&qlt=100&fit=constrain'; // Replace with your fallback image path
-        this.alt = 'Fallback image - template image not correctly authored';
-      };
-      block.innerHTML = '';
-      block.append(finalImg);
-    }
-    
-  } else if(configSrc === 'cf'){
+/**
+ * Template URL with the variables appended as query parameters. Keys keep their "$".
+ * @param {string} templateURL
+ * @param {string[][]} pairs [name, value]
+ * @returns {string}
+ */
+export function buildTemplateUrl(templateURL, pairs = []) {
+  const query = pairs.map(([key, value]) => `${key}=${value}`).join('&');
+  if (!query) return templateURL;
+  return `${templateURL}${templateURL.includes('?') ? '&' : '?'}${query}`;
+}
 
-    //https://author-p153659-e1620914.adobeaemcloud.com/graphql/execute.json/wknd-universal/DynamicMediaTemplateByPath;path=
-    const CONFIG = {
-      WRAPPER_SERVICE_URL: 'https://3635370-refdemoapigateway-stage.adobeioruntime.net/api/v1/web/ref-demo-api-gateway/fetch-cf',
-      GRAPHQL_QUERY: '/graphql/execute.json/ref-demo-eds/DynamicMediaTemplateByPath',
-    };
-  
-    
-    const hostnameFromPlaceholders = await getHostname();
-    const hostname = hostnameFromPlaceholders ? hostnameFromPlaceholders : getMetadata('hostname');	
-    const aemauthorurl = getMetadata('authorurl') || '';
-    
-    const aempublishurl = hostname?.replace('author', 'publish')?.replace(/\/$/, '');  
-    
-    const persistedquery = '/graphql/execute.json/ref-demo-eds/DynamicMediaTemplateByPath';
+function renderImage(block, url, alt) {
+  const img = document.createElement('img');
+  img.className = 'dm-template-image';
+  img.alt = alt || '';
+  img.onerror = () => {
+    img.onerror = null;
+    // eslint-disable-next-line no-console
+    console.warn('Dynamic Media template image could not be loaded:', url);
+    img.src = FALLBACK_IMAGE;
+    img.alt = 'Fallback image - template image not correctly authored';
+  };
+  img.src = url;
+  block.replaceChildren(img);
+}
 
-    const contentPath = block.querySelector("p.button-container > a")?.textContent?.trim();
-    const isAuthor = isAuthorEnvironment();
-  
-    // Prepare request configuration based on environment
-    const requestConfig = isAuthor 
+function fail(block, message, details) {
+  // eslint-disable-next-line no-console
+  console.error(`dynamicmedia-template: ${message}`, details || '');
+  block.replaceChildren();
+}
+
+/* ---------- source: AEM Content Fragment (Universal Editor) ---------- */
+
+async function loadFromContentFragment(block, cells) {
+  const contentPath = cells.reference?.querySelector('a')?.textContent?.trim()
+    || block.querySelector('p.button-container > a')?.textContent?.trim()
+    || cellText(cells.reference);
+  const hostname = (await getHostname()) || getMetadata('hostname');
+  const authorUrl = getMetadata('authorurl') || '';
+  const publishUrl = hostname?.replace('author', 'publish')?.replace(/\/$/, '');
+
+  const request = isAuthorEnvironment()
     ? {
-        url: `${aemauthorurl}${CONFIG.GRAPHQL_QUERY};path=${contentPath};ts=${Date.now()}`,
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' }
-      }
+      url: `${authorUrl}${CF_CONFIG.GRAPHQL_QUERY};path=${contentPath};ts=${Date.now()}`,
+      options: { method: 'GET', headers: { 'Content-Type': 'application/json' } },
+    }
     : {
-        url: `${CONFIG.WRAPPER_SERVICE_URL}`,
+      url: CF_CONFIG.WRAPPER_SERVICE_URL,
+      options: {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          graphQLPath: `${aempublishurl}${CONFIG.GRAPHQL_QUERY}`,
+          graphQLPath: `${publishUrl}${CF_CONFIG.GRAPHQL_QUERY}`,
           cfPath: contentPath,
-          variation: `master;ts=${Date.now()}`
-        })
+          variation: `master;ts=${Date.now()}`,
+        }),
+      },
+    };
+
+  const response = await fetch(request.url, request.options);
+  if (!response.ok) throw new Error(`Content fragment request failed: ${response.status}`);
+  const item = (await response.json())?.data?.dynamicMediaTemplateByPath?.item;
+  return {
+    templateURL: item?.dm_template,
+    pairs: toPairs(item?.var_mapping || []),
+    alt: item?.alt,
+  };
+}
+
+/* ---------- source: DA structured content (Document Authoring) ---------- */
+
+/**
+ * Structured content delivery URL for a DA document path, on the environment the page
+ * is served from (live on *.aem.live, preview everywhere else).
+ * @param {string} path e.g. /dm-templates/summer-offer or a full page URL
+ * @param {Location|URL} location the page location
+ * @returns {string}
+ */
+export function structuredContentUrl(path, location = window.location) {
+  let docPath = path.trim();
+  if (/^https?:\/\//.test(docPath)) docPath = new URL(docPath).pathname;
+  docPath = `/${docPath.replace(/^\/+/, '').replace(/\.(html|json)$/, '')}`;
+  const [, site, org] = location.hostname.match(/^[^.]*?--([^.]+?)--([^.]+?)\.aem\.(page|live)$/) || [];
+  const env = location.hostname.endsWith('.aem.live') ? 'live' : 'preview';
+  const target = site ? { org, site } : SC_DEFAULT_SITE;
+  return `${SC_SERVICE}/${env}/${target.org}/${target.site}${docPath}`;
+}
+
+/**
+ * Maps a structured content document ({ data: { templateUrl, alt, variables } }) to the
+ * template URL and variable pairs. Variables without "$" get one.
+ * @param {object} json
+ */
+export function fromStructuredContent(json) {
+  const data = json?.data || {};
+  const pairs = (data.variables || [])
+    .filter((v) => v?.variable?.trim())
+    .map((v) => {
+      const name = v.variable.trim();
+      return [name.startsWith('$') ? name : `$${name}`, String(v.value ?? '').trim()];
+    });
+  return { templateURL: data.templateUrl?.trim(), pairs, alt: data.alt };
+}
+
+async function loadFromStructuredContent(cells) {
+  const link = cells['sc-path']?.querySelector('a[href]');
+  const path = link?.getAttribute('href') || cellText(cells['sc-path']);
+  if (!path) throw new Error('Missing structured content path');
+  const response = await fetch(structuredContentUrl(path));
+  if (!response.ok) throw new Error(`Structured content request failed: ${response.status}`);
+  return fromStructuredContent(await response.json());
+}
+
+/**
+ * Decorates the Dynamic Media Template block.
+ * @param {Element} block
+ */
+export default async function decorate(block) {
+  const cells = readCells([...block.children]);
+  const source = cellText(cells['config-source']) || 'inline';
+  const classes = cellText(cells['custom-class']).split(/\s+/).filter(Boolean);
+  if (classes.length) block.classList.add(...classes);
+  const authoredAlt = cellText(cells.alt);
+
+  try {
+    let config;
+    if (source === 'cf') config = await loadFromContentFragment(block, cells);
+    else if (source === 'sc') config = await loadFromStructuredContent(cells);
+    else {
+      config = {
+        templateURL: cellText(cells['dm-template-url']),
+        pairs: readMappings(cells['var-mapping']),
       };
-  
-      try {
-        // Fetch data
-        const response = await fetch(requestConfig.url, {
-          method: requestConfig.method,
-          headers: requestConfig.headers,
-          ...(requestConfig.body && { body: requestConfig.body })
-        });
-  
-        if (!response.ok) {
-          console.error(`error making cf graphql request:${response.status}`, {
-	          error: error.message,
-	          stack: error.stack
-        	});
-          block.innerHTML = '';
-          return;
-        }
-  
-        const offer = await response.json();
-        // Get the template URL and parameter mappings
-        const templateURL = offer?.data?.dynamicMediaTemplateByPath?.item?.dm_template;
-        const paramPairs = offer?.data?.dynamicMediaTemplateByPath?.item?.var_mapping;
-
-        // Create parameter object
-        const paramObject = {};
-
-         // Process each parameter pair
-        paramPairs.forEach(pair => {
-          const indexOfEqual = pair.indexOf('=');
-          const key = pair.slice(0, indexOfEqual).trim();
-          let value = pair.slice(indexOfEqual + 1).trim();
-
-          // Remove trailing comma if any
-          if (value.endsWith(',')) {
-            value = value.slice(0, -1);
-          }
-          paramObject[key] = value;
-        });
-
-        // Construct the query string (preserving `$` in keys)
-        const queryString = Object.entries(paramObject)
-          .map(([key, value]) => `${key}=${value}`)
-          .join('&');
-
-        // Combine with template URL
-        let finalUrl = templateURL.includes('?') 
-          ? `${templateURL}&${queryString}` 
-          : `${templateURL}?${queryString}`;
-
-        console.log("Final URL:", finalUrl);
-
-        // Create and append the image element
-        if (finalUrl) {
-          const finalImg = document.createElement('img');
-          Object.assign(finalImg, {
-            className: 'dm-template-image',
-            src: finalUrl,
-            alt: 'dm-template-image',
-          });
-          
-          // Add error handling for image load failure
-          finalImg.onerror = function() {
-            console.warn('Failed to load image:', finalUrl);
-            // Set fallback image
-            this.src = 'https://smartimaging.scene7.com/is/image/DynamicMediaNA/WKND%20Template?wid=2000&hei=2000&qlt=100&fit=constrain'; // Replace with your fallback image path
-            this.alt = 'Fallback image - template image not correctly authored';
-          };
-          
-          block.innerHTML = '';
-          block.append(finalImg);
-        }
-      } catch (error) {
-        console.error('error rendering content fragment', {
-          error: error.message,
-          stack: error.stack
-        });
-        block.innerHTML = '';
-      }
+    }
+    if (!config.templateURL) {
+      fail(block, 'missing template URL', { source });
+      return;
+    }
+    const url = buildTemplateUrl(config.templateURL, config.pairs);
+    renderImage(block, url, authoredAlt || config.alt);
+  } catch (e) {
+    fail(block, 'could not render the template', { source, message: e.message });
   }
-   
 }
