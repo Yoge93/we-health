@@ -196,11 +196,40 @@ export function buildBlockHtml(values, model) {
   return `<div class="${classes.join(' ')}">${rows.join('')}</div>`;
 }
 
-/** Template URL with the variables as query parameters (keys keep their "$"). */
+/**
+ * URL-encodes a variable value (same rule as the block): already-encoded values are decoded
+ * first, "/" stays readable.
+ */
+export function encodeValue(value = '') {
+  let text = String(value);
+  if (/%[0-9a-f]{2}/i.test(text)) {
+    try {
+      text = decodeURIComponent(text);
+    } catch {
+      // a literal "%": keep the text as it is
+    }
+  }
+  return encodeURIComponent(text).replaceAll('%2F', '/');
+}
+
+/**
+ * Template URL with the variables as query parameters (same rule as the block): keys keep
+ * their "$", values are encoded, a variable already in the template URL is replaced.
+ */
 export function buildTemplateUrl(templateURL = '', pairs = []) {
-  const query = pairs.map(([key, value]) => `${key}=${value}`).join('&');
-  if (!templateURL || !query) return templateURL;
-  return `${templateURL}${templateURL.includes('?') ? '&' : '?'}${query}`;
+  if (!templateURL || !pairs.length) return templateURL;
+  const [base, query = ''] = templateURL.split('?');
+  const params = query.split('&').filter(Boolean).map((param) => {
+    const index = param.indexOf('=');
+    return index < 0 ? [param, null] : [param.slice(0, index), param.slice(index + 1)];
+  });
+  pairs.forEach(([key, value]) => {
+    const encoded = encodeValue(value);
+    const existing = params.find(([name]) => name === key);
+    if (existing) existing[1] = encoded;
+    else params.push([key, encoded]);
+  });
+  return `${base}?${params.map(([name, value]) => (value === null ? name : `${name}=${value}`)).join('&')}`;
 }
 
 /** Structured content document → template URL, variable pairs and alt. */
@@ -220,15 +249,33 @@ export function toDocumentPaths(list = [], org = '', site = '') {
 }
 
 /**
- * Variable names of a Scene7 template, from its `req=imageprops,json` answer (the
- * "image.modifier" has a `$name$` placeholder per variable). Returns "$name" keys.
+ * Variables of a Dynamic Media template, from its `req=imageprops,json` answer. The
+ * "image.modifier" has a `$name$` placeholder per variable (names may contain "-", e.g.
+ * $headline-fontsize) and may end with the template's defaults (`&$name=value`).
  * @param {string} text the JSONP answer
- * @returns {string[]}
+ * @returns {{name: string, defaultValue: string}[]} names with "$", in template order
  */
 export function parseTemplateVariables(text = '') {
+  let modifier = text;
+  const json = text.match(/s7jsonResponse\((\{[\s\S]*\})\s*,\s*"[^"]*"\)/);
+  if (json) {
+    try {
+      modifier = JSON.parse(json[1])['image.modifier'] || '';
+    } catch {
+      // not JSON: search the raw answer
+    }
+  }
+  const defaults = {};
+  [...modifier.matchAll(/(?:^|&)\$([\w-]+)=([^&]*)/g)].forEach(([, name, value]) => {
+    try {
+      defaults[name] = decodeURIComponent(value);
+    } catch {
+      defaults[name] = value;
+    }
+  });
   const names = new Set();
-  [...text.matchAll(/\$([A-Za-z0-9_]+)\$/g)].forEach(([, name]) => names.add(`$${name}`));
-  return [...names];
+  [...modifier.matchAll(/\$([\w-]+)\$/g)].forEach(([, name]) => names.add(name));
+  return [...names].map((name) => ({ name: `$${name}`, defaultValue: defaults[name] ?? '' }));
 }
 
 /** Template URL without query, with `req=imageprops,json`. */
@@ -285,12 +332,12 @@ function renderField(field) {
   return wrap;
 }
 
-function rowItem(index, [name, value], labels) {
+function rowItem(index, [name, value], labels, defaultValue = '') {
   const li = document.createElement('li');
   li.className = 'dmi-row';
   li.dataset.index = index;
   li.innerHTML = `<input type="text" data-part="name" placeholder="$variable" aria-label="${escapeHtml(labels.name)} ${index + 1}" value="${escapeHtml(name)}">
-    <input type="text" data-part="value" placeholder="value" aria-label="${escapeHtml(labels.value)} ${index + 1}" value="${escapeHtml(value)}">
+    <input type="text" data-part="value" placeholder="${escapeHtml(defaultValue ? `default: ${defaultValue}` : 'value')}" aria-label="${escapeHtml(labels.value)} ${index + 1}" value="${escapeHtml(value)}">
     <button type="button" class="dmi-btn dmi-btn-small" data-part="remove" aria-label="Remove variable ${index + 1}">✕</button>`;
   return li;
 }
@@ -325,6 +372,7 @@ async function init() {
   let editingIndex = null;
   let values = defaultValues(model);
   let documents = [];
+  let templateDefaults = {};
   let timer;
   let previewTimer;
   let writing = Promise.resolve();
@@ -374,7 +422,9 @@ async function init() {
   const labels = { name: 'Variable', value: `${mappingField?.label || 'Variable'} value` };
   const renderRows = () => {
     rowsEl.textContent = '';
-    values[MAPPING_FIELD].forEach((pair, i) => rowsEl.append(rowItem(i, pair, labels)));
+    values[MAPPING_FIELD].forEach((pair, i) => rowsEl.append(
+      rowItem(i, pair, labels, templateDefaults[cleanMappings([pair])[0]?.[0]]),
+    ));
     $(`${fieldId(MAPPING_FIELD)}-empty`).hidden = values[MAPPING_FIELD].length > 0;
   };
 
@@ -518,16 +568,17 @@ async function init() {
     }
     try {
       const resp = await fetch(url);
-      const names = resp.ok ? parseTemplateVariables(await resp.text()) : [];
-      if (!names.length) {
+      const variables = resp.ok ? parseTemplateVariables(await resp.text()) : [];
+      if (!variables.length) {
         setStatus('No variables found in this template.', 'warn');
         return;
       }
       const mapped = new Set(cleanMappings(values[MAPPING_FIELD]).map(([name]) => name));
-      const added = names.filter((name) => !mapped.has(name));
+      templateDefaults = Object.fromEntries(variables.map((v) => [v.name, v.defaultValue]));
+      const added = variables.map((v) => v.name).filter((name) => !mapped.has(name));
       values[MAPPING_FIELD].push(...added.map((name) => [name, '']));
       renderRows();
-      setStatus(`${names.length} variables in the template, ${added.length} added. Empty rows are not saved.`, 'ok');
+      setStatus(`${variables.length} variables in the template, ${added.length} added. Rows left empty keep the template default and are not saved.`, 'ok');
     } catch {
       setStatus('The template variables could not be read.', 'error');
     }

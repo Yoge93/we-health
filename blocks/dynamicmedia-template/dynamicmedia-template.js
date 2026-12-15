@@ -90,15 +90,48 @@ export function readMappings(cell) {
 }
 
 /**
- * Template URL with the variables appended as query parameters. Keys keep their "$".
+ * URL-encodes a variable value so text such as "Home & Car Loans", "#1" or "3.5% + no fees"
+ * reaches Dynamic Media intact (a raw "&" ends the value, "#" ends the URL, "+" is a space).
+ * A value that is already encoded (copied from a template URL) is decoded first, so it is
+ * not encoded twice. "/" stays readable in image paths (Dynamic Media reads both forms).
+ * @param {string} value
+ * @returns {string}
+ */
+export function encodeValue(value = '') {
+  let text = String(value);
+  if (/%[0-9a-f]{2}/i.test(text)) {
+    try {
+      text = decodeURIComponent(text);
+    } catch {
+      // a literal "%" (e.g. "3.5%"): keep the text as it is
+    }
+  }
+  return encodeURIComponent(text).replaceAll('%2F', '/');
+}
+
+/**
+ * Template URL with the variables as query parameters. Keys keep their "$". A variable
+ * that is already in the template URL is replaced, so authors can paste a full template URL
+ * and override some of its values; other parameters (wid, fmt, …) are kept.
  * @param {string} templateURL
  * @param {string[][]} pairs [name, value]
  * @returns {string}
  */
 export function buildTemplateUrl(templateURL, pairs = []) {
-  const query = pairs.map(([key, value]) => `${key}=${value}`).join('&');
-  if (!query) return templateURL;
-  return `${templateURL}${templateURL.includes('?') ? '&' : '?'}${query}`;
+  if (!pairs.length) return templateURL;
+  const [base, query = ''] = templateURL.split('?');
+  const params = query.split('&').filter(Boolean).map((param) => {
+    const index = param.indexOf('=');
+    return index < 0 ? [param, null] : [param.slice(0, index), param.slice(index + 1)];
+  });
+  pairs.forEach(([key, value]) => {
+    const encoded = encodeValue(value);
+    const existing = params.find(([name]) => name === key);
+    if (existing) existing[1] = encoded;
+    else params.push([key, encoded]);
+  });
+  const result = params.map(([name, value]) => (value === null ? name : `${name}=${value}`));
+  return `${base}?${result.join('&')}`;
 }
 
 function renderImage(block, url, alt) {
