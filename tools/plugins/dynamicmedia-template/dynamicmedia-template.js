@@ -166,12 +166,14 @@ export function toClassList(value = '') {
   return value.split(/\s+/).map((c) => c.toLowerCase().replace(/[^a-z0-9-_]/g, '')).filter(Boolean);
 }
 
-/** Rows with a variable name, "$" added when missing. */
+/**
+ * Rows with a name, kept as written: "$name" sets a template variable, a name without "$"
+ * is an image serving parameter (wid=2000, qlt=100, …), as UE authors use them.
+ */
 export function cleanMappings(rows = []) {
   return rows
-    .map(([name = '', value = '']) => [name.trim(), value.trim()])
-    .filter(([name]) => name)
-    .map(([name, value]) => [name.startsWith('$') ? name : `$${name}`, value]);
+    .map(([name = '', value = '']) => [String(name).trim(), String(value).trim()])
+    .filter(([name]) => name);
 }
 
 /**

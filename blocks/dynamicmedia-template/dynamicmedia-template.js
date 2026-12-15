@@ -215,17 +215,15 @@ export function structuredContentUrl(path, location = window.location) {
 
 /**
  * Maps a structured content document ({ data: { templateUrl, alt, variables } }) to the
- * template URL and variable pairs. Variables without "$" get one.
+ * template URL and variable pairs. Names are kept as written: "$name" sets a template
+ * variable, a name without "$" is an image serving parameter (wid, hei, qlt, …), as in UE.
  * @param {object} json
  */
 export function fromStructuredContent(json) {
   const data = json?.data || {};
   const pairs = (data.variables || [])
     .filter((v) => v?.variable?.trim())
-    .map((v) => {
-      const name = v.variable.trim();
-      return [name.startsWith('$') ? name : `$${name}`, String(v.value ?? '').trim()];
-    });
+    .map((v) => [v.variable.trim(), String(v.value ?? '').trim()]);
   return { templateURL: data.templateUrl?.trim(), pairs, alt: data.alt };
 }
 

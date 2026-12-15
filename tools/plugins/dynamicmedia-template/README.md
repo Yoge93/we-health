@@ -56,7 +56,7 @@ To use a document: preview it (and publish it for `.aem.live`), then pick it in 
 |---|---|
 | `config_source` | `inline` / `sc` (`cf` in UE) |
 | `dm_template_url` | template URL (inline) |
-| `var_mapping` | one `<p>` per `$variable=value` (inline) |
+| `var_mapping` | one `<p>` per `$variable=value` (inline). Names without `$` are image serving parameters (`wid=2000`, `qlt=100`), as in UE |
 | `sc_path` | structured content document, e.g. `/dm-templates/wknd-sample` |
 | `alt` | alt text. Empty means the structured content / CF alt is used, otherwise the image is decorative |
 | `custom-class` | space-separated classes (also added to the block) |
